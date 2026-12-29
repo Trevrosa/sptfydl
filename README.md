@@ -1,10 +1,11 @@
 # sptfydl
 
-A simple and *fast* CLI tool that allows you to download Spotify tracks, albums, and playlists. Requires [yt-dlp](https://github.com/yt-dlp/yt-dlp).
+A simple and _fast_ CLI tool that allows you to download Spotify tracks, albums, and playlists. Requires [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
 Also includes the [`sptfydl-lib`](./crates/sptfydl-lib) crate for API access.
 
 ## Features
+
 - Concurrent searching and downloading
 - Metadata tagging for supported formats
 - Light on Spotify api calls (~1 request per 100 playlist tracks, +1 request per 50 total artists, +1 request per 50 tracks (only for album downloads))
@@ -17,7 +18,7 @@ Install via `cargo binstall sptfydl`, `cargo install sptfydl`, or from [releases
 ```
 a tool to download spotify links
 
-Usage: sptfydl [OPTIONS] <URL> [-- <YTDLP_ARGS>...]
+Usage: sptfydl.exe [OPTIONS] <URL> [-- <YTDLP_ARGS>...]
 
 Arguments:
   <URL>            The Spotify url to download
@@ -34,10 +35,12 @@ Options:
           The number of concurrent searches [default: 3]
       --isrc
           Prefer isrc for searches. Useful for when you want a specific recording of a song
+      --no-skip
+          Don't skip existing files
       --no-metadata
           Disable tagging of mp3 files
   -n, --no-interaction
-          Skip prompts; always choose the default or first available option
+          Skip prompts; always choose the default or first available option. Only applies to single-track downloads
       --download-retries <DOWNLOAD_RETRIES>
           The number of retries allowed for downloads [default: 5]
       --search-retries <SEARCH_RETRIES>
