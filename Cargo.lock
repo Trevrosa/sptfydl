@@ -1793,7 +1793,7 @@ dependencies = [
 
 [[package]]
 name = "sptfydl"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -1817,7 +1817,7 @@ dependencies = [
 
 [[package]]
 name = "sptfydl-lib"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64",
  "hex",
