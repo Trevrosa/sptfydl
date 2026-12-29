@@ -1,6 +1,6 @@
 [package]
 name = "sptfydl"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2024"
 license = "MIT"
 readme = "../../README.md"
@@ -10,7 +10,7 @@ keywords = ["spotify", "download", "songs"]
 categories = ["command-line-utilities"]
 
 [dependencies]
-sptfydl-lib = { version = "0.4.0", path = "../sptfydl-lib", features = ["tagging", "reqwest-middleware"] }
+sptfydl-lib = { version = "*", path = "../sptfydl-lib", features = ["tagging", "reqwest-middleware"] }
 clap = { version = "4.6.10", features = ["derive"] }
 serde = { version = "1.0.230", features = ["derive"] }
 tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "process", "fs"] }
@@ -26,6 +26,7 @@ http = "1.6.0"
 async-trait = "0.1.95"
 reqwest-middleware = "0.5.2"
 
+infer = "0.22.0"
 async-channel = "2.5.0"
 dialoguer = "0.12.1"
 console = "0.16.8"

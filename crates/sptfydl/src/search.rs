@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     fmt::Write,
     sync::Arc,
     time::{Duration, Instant},
@@ -45,14 +46,17 @@ impl Extraction {
         self.inner.name.as_deref()
     }
 
-    pub fn tracks(&self) -> &[(usize, Track)] {
+    pub fn tracks(&self) -> &HashMap<usize, Track> {
         &self.inner.tracks
     }
 
     #[must_use]
-    pub fn warnings(&self) -> Vec<&(usize, Track)> {
+    pub fn warnings(&self) -> Vec<(usize, &Track)> {
         let tracks = self.tracks();
-        self.warnings.iter().map(|idx| &tracks[*idx]).collect()
+        self.warnings
+            .iter()
+            .map(|idx| (*idx, &tracks[idx]))
+            .collect()
     }
 
     /// the name of the extraction, or the first track
@@ -63,7 +67,7 @@ impl Extraction {
     #[must_use]
     pub fn name_or(&self) -> &str {
         self.name()
-            .unwrap_or_else(|| self.tracks()[0].1.metadata.name.as_str())
+            .unwrap_or_else(|| self.tracks()[&1].metadata.name.as_str())
     }
 
     /// does nothing if there are no failures
@@ -110,8 +114,8 @@ pub async fn extract_spotify(
         retries,
         no_interaction,
         searchers,
-        spotify_auth: token.into(),
-        yt_auth: yt_auth.into(),
+        spotify_auth: token,
+        yt_auth,
     };
 
     let (tracks, warnings, failures) = if options.tracks.len() == 1 {
@@ -134,7 +138,11 @@ pub async fn extract_spotify(
 const RETRY_DELAY: Duration = Duration::from_secs(3);
 
 /// (`urls`, `warns`, `fails`)
-type SearchResult = (Vec<(usize, Track)>, Vec<usize>, Vec<(usize, SpotifyTrack)>);
+type SearchResult = (
+    HashMap<usize, Track>,
+    Vec<usize>,
+    Vec<(usize, SpotifyTrack)>,
+);
 
 /// search ytmusic for the `spotify_tracks`
 ///
@@ -248,11 +256,11 @@ async fn search_many(options: SearchOptions) -> SearchResult {
 
     debug!("total setup took {:?}", start.elapsed());
 
-    let mut tracks = Vec::with_capacity(expected_tracks);
+    let mut tracks = HashMap::with_capacity(expected_tracks);
     async {
-        while let Some(track) = results_rx.recv().await {
+        while let Some((i, track)) = results_rx.recv().await {
             Span::current().pb_inc(1);
-            tracks.push(track);
+            tracks.insert(i, track);
         }
     }
     .instrument(pb_span)
@@ -332,9 +340,9 @@ async fn search_one(options: SearchOptions) -> SearchResult {
         let url = results[choice].link();
         let metadata = track.into_metadata_with(artists);
 
-        (vec![(0, Track::new(url, metadata))], warnings, vec![])
+        ([(0, Track::new(url, metadata))].into(), warnings, vec![])
     } else {
-        (vec![], vec![], vec![(0, track)])
+        (HashMap::new(), vec![], vec![(0, track)])
     }
 }
 

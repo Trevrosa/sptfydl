@@ -1,4 +1,4 @@
-use std::{fmt::Write, path::Path, process::Stdio, sync::Arc};
+use std::{collections::HashMap, fmt::Write, path::Path, process::Stdio, sync::Arc};
 
 use indicatif::ProgressStyle;
 use sptfydl_lib::{
@@ -15,7 +15,7 @@ use tokio::{
 use tracing::{Instrument, Span, debug, info, info_span, instrument, warn};
 use tracing_indicatif::span_ext::IndicatifSpanExt;
 
-use crate::CLIENT;
+use crate::{CLIENT, existing::get_max_track_digits};
 
 #[derive(Debug, Default)]
 pub struct DownloadResult {
@@ -76,7 +76,7 @@ impl DownloadResult {
 
 #[derive(Debug)]
 pub struct DownloadOptions {
-    pub tracks: Vec<(usize, Track)>,
+    pub tracks: HashMap<usize, Track>,
     pub ytdlp_args: Vec<String>,
     pub downloaders: usize,
     pub retry_limit: usize,
@@ -104,10 +104,7 @@ pub async fn download_many(options: DownloadOptions) -> DownloadResult {
     // err with failed tracks, ok with tag warns
     let (results_tx, mut results_rx) = mpsc::channel(tracks_len);
 
-    let track_padding = {
-        let max_track = tracks.iter().map(|(n, _)| n).max();
-        max_track.unwrap().to_string().len()
-    };
+    let track_padding = get_max_track_digits(&tracks);
 
     tokio::spawn(async move {
         for track in tracks {
@@ -238,9 +235,13 @@ pub async fn download_many(options: DownloadOptions) -> DownloadResult {
     }
 }
 
-pub async fn download_one(options: DownloadOptions) -> DownloadResult {
+pub async fn download_one(
+    options: DownloadOptions,
+    number: bool,
+    padding: usize,
+) -> DownloadResult {
     let DownloadOptions {
-        mut tracks,
+        tracks,
         ref ytdlp_args,
         downloaders: _,
         retry_limit,
@@ -249,7 +250,7 @@ pub async fn download_one(options: DownloadOptions) -> DownloadResult {
         mp3,
     } = options;
 
-    let (_, track) = tracks.remove(0);
+    let (_, track) = tracks.into_iter().next().unwrap();
     let failure = track.clone();
 
     let Track { url, metadata } = track;
@@ -258,9 +259,12 @@ pub async fn download_one(options: DownloadOptions) -> DownloadResult {
         return DownloadResult::one_failure(failure);
     };
 
+    let track_number = number.then_some(1);
+
     info!("downloading {url}");
     for attempt in 0..=retry_limit {
-        let (output_file, new_url) = ytdlp(url, None, attempt, 0, show_ytdlp, ytdlp_args).await;
+        let (output_file, new_url) =
+            ytdlp(url, track_number, attempt, padding, show_ytdlp, ytdlp_args).await;
 
         url = new_url;
 

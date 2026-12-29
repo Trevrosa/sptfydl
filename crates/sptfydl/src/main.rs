@@ -1,4 +1,4 @@
-use std::{path::PathBuf, process::exit, sync::LazyLock, time::Instant};
+use std::{collections::HashMap, path::PathBuf, process::exit, sync::LazyLock, time::Instant};
 
 use anyhow::{Context, anyhow};
 use clap::{ArgAction, Parser, ValueEnum};
@@ -20,12 +20,14 @@ use sptfydl_lib::{
 use crate::{
     config::{get_cookies, load, request_token_and_save, save},
     download::{DownloadOptions, download_many, download_one},
+    existing::{detect_existing, fix_padding, get_max_track_digits},
     search::extract_spotify,
     tracker::{REQUESTS, SpotifyApiTracker},
 };
 
 mod config;
 mod download;
+mod existing;
 mod search;
 mod tracker;
 
@@ -73,6 +75,10 @@ struct Args {
     #[arg(long)]
     isrc: bool,
 
+    /// Don't skip existing files.
+    #[arg(long)]
+    no_skip: bool,
+
     /// Disable tagging of mp3 files.
     #[arg(long)]
     no_metadata: bool,
@@ -101,6 +107,8 @@ struct Args {
     #[arg(last = true)]
     ytdlp_args: Vec<String>,
 }
+
+// TODO: generate structured reports with json
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -171,16 +179,27 @@ async fn main() -> anyhow::Result<()> {
         .path
         .as_ref()
         .map(|p| p.to_string_lossy())
-        .or(extraction.name().map(|n| n.into()));
+        .or_else(|| extraction.name().map(Into::into));
 
-    if let Some(path) = path {
+    let existing = if let Some(ref path) = path {
         let path = path.replace('/', "");
+        let existing = detect_existing(args.format, args.no_skip, path.as_ref()).await;
         ytdlp_args.extend(["-P".to_string(), path]);
+        existing.unwrap_or_default()
+    } else {
+        HashMap::new()
+    };
+
+    let max_track_digits = get_max_track_digits(extraction.tracks());
+
+    let mut tracks = extraction.tracks().clone();
+    for n in existing.keys() {
+        tracks.remove(n);
     }
 
     let start = Instant::now();
     let options = DownloadOptions {
-        tracks: extraction.tracks().to_vec(),
+        tracks,
         ytdlp_args,
         downloaders: args.downloaders,
         retry_limit: args.download_retries,
@@ -188,8 +207,13 @@ async fn main() -> anyhow::Result<()> {
         should_tag: !args.no_metadata,
         mp3: args.format == Format::Mp3,
     };
-    let download = if extraction.tracks().len() == 1 {
-        download_one(options).await
+    let download = if options.tracks.is_empty() {
+        warn!("no tracks to download");
+        download::DownloadResult::default()
+    } else if options.tracks.len() == 1 {
+        // for if we exclude all the other tracks of a playlist
+        // and also pad correctly
+        download_one(options, extraction.tracks().len() > 1, max_track_digits).await
     } else {
         download_many(options).await
     };
@@ -202,6 +226,17 @@ async fn main() -> anyhow::Result<()> {
     );
 
     info!("used {REQUESTS:?} spotify api calls in total");
+
+    if !existing.is_empty() {
+        fix_padding(&existing, max_track_digits).await?;
+        existing::generate_report(&existing, extraction.name_or()).await?;
+        warn!(
+            "skipped {} tracks because they already existed, check report named `skipped-...txt`",
+            existing.len()
+        );
+        warn!("if you want to redownload those tracks, run again after deleting those files");
+        warn!("or, to redownload all of them, run again with the --no-skip flag");
+    }
 
     if !extraction.warnings.is_empty() {
         warn!(
