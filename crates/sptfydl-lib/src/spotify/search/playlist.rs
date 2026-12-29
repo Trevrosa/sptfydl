@@ -28,7 +28,7 @@ struct PlaylistItem {
 }
 
 /// A track found within a playlist.
-/// 
+///
 /// Note that playlists may contain custom tracks that have less metadata, hence most fields are [`Option`]s.
 #[derive(Deserialize, Debug)]
 struct PlaylistTrack {

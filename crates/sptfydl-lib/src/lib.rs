@@ -172,7 +172,7 @@ use crate::{
     spotify::{AccessToken, Metadata, SpotifyTrack, search::artist::bulk_promote_many_artists},
     ytmusic::{auth::Browser, search::SearchFilter},
 };
-use std::fmt::Debug;
+use std::{collections::HashMap, fmt::Debug};
 
 pub mod client;
 pub mod spotify;
@@ -194,7 +194,7 @@ impl Track {
         Self { url, metadata }
     }
 
-    /// Converts a tuple (`track_num`, (`url`, `spotify_track`)) into a `Vec<(usize, Track)>`
+    /// Converts a map of <`track_num`, (`url`, `spotify_track`)> into a `HashMap<usize, Track>`
     /// by requesting for full [`SpotifyArtist`](spotify::SpotifyArtist)s in bulk.
     ///
     /// # Panics
@@ -202,10 +202,10 @@ impl Track {
     /// Panics if not all artists could be found from the `urls`.
     #[must_use]
     pub async fn from_spotify_tracks(
-        urls: Vec<(usize, (Option<String>, SpotifyTrack))>,
+        urls: HashMap<usize, (Option<String>, SpotifyTrack)>,
         access_token: &AccessToken,
         client: impl Client,
-    ) -> Vec<(usize, Track)> {
+    ) -> HashMap<usize, Track> {
         let artists = urls.iter().map(|(_i, (_u, t))| t.artists.as_slice());
         let artists = bulk_promote_many_artists(artists, 50, access_token, client)
             .await
@@ -213,10 +213,10 @@ impl Track {
 
         assert_eq!(urls.len(), artists.len());
 
-        let mut tracks = Vec::with_capacity(urls.len());
+        let mut tracks = HashMap::with_capacity(urls.len());
         for ((track_num, (url, track)), artists) in urls.into_iter().zip(artists) {
             let metadata = track.into_metadata_with(artists);
-            tracks.push((track_num, Track::new(url, metadata)));
+            tracks.insert(track_num, Track::new(url, metadata));
         }
 
         tracks
@@ -237,7 +237,7 @@ impl Debug for Track {
 pub struct Extraction {
     /// the name of the playlist/album/track/etc.
     pub name: Option<String>,
-    pub tracks: Vec<(usize, Track)>,
+    pub tracks: HashMap<usize, Track>,
 }
 
 impl Extraction {
@@ -246,7 +246,7 @@ impl Extraction {
     pub fn new(name: Option<String>) -> Self {
         Self {
             name,
-            tracks: Vec::new(),
+            tracks: HashMap::new(),
         }
     }
 }
@@ -285,7 +285,7 @@ pub async fn extract(
             search[0].link(),
             track.into_metadata(access_token, client).await?,
         );
-        result.tracks.push((i, track));
+        result.tracks.insert(i, track);
     }
     todo!()
 }
