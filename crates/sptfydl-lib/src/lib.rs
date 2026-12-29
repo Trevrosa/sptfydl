@@ -162,6 +162,8 @@
 //! - **tagging** - adds a dependency on [`lofty`](https://github.com/Serial-ATA/lofty-rs) to provide the [`tag::tag_file`] function.
 //! - **reqwest-middleware** - adds a dependency on [`reqwest-middleware`](https://github.com/TrueLayer/reqwest-middleware) to allow the use of `ClientWithMiddleware`.
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 use reqwest::IntoUrl;
 use thiserror::Error;
 
