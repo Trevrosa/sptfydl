@@ -1,6 +1,11 @@
 use serde::Deserialize;
 use tracing::{debug, info};
 
+use crate::{
+    client::{self, Client},
+    spotify::{AccessToken, search::SimplifiedAlbum},
+};
+
 use super::{ExternalIds, SimplifiedArtist, SpotifyTrack, get_resp};
 
 #[derive(Deserialize, Debug)]
@@ -22,7 +27,9 @@ struct PlaylistItem {
     track: Option<PlaylistTrack>,
 }
 
-/// playlists may contain custom tracks that have less data
+/// A track found within a playlist.
+/// 
+/// Note that playlists may contain custom tracks that have less metadata, hence most fields are [`Option`]s.
 #[derive(Deserialize, Debug)]
 struct PlaylistTrack {
     pub name: String,
@@ -30,8 +37,8 @@ struct PlaylistTrack {
     pub id: Option<String>,
     /// used to find its image
     #[serde(default)]
-    pub album: Option<serde_json::Value>,
-    /// use [`get_artists`] to get the actual artist info
+    pub album: Option<SimplifiedAlbum>,
+    /// use [`super::artist::bulk_artists`] to get the actual artist info
     #[serde(default)]
     pub artists: Option<Vec<SimplifiedArtist>>,
     #[serde(default)]
@@ -44,17 +51,17 @@ struct PlaylistTrack {
     pub track_number: Option<u32>,
 }
 
-impl PlaylistTrack {
-    fn into(self) -> Option<SpotifyTrack> {
+impl From<PlaylistTrack> for Option<SpotifyTrack> {
+    fn from(value: PlaylistTrack) -> Self {
         Some(SpotifyTrack {
-            name: self.name,
-            id: self.id?,
-            album: self.album,
-            artists: self.artists?,
-            disc_number: self.disc_number?,
-            explicit: self.explicit?,
-            external_ids: self.external_ids,
-            track_number: self.track_number?,
+            name: value.name,
+            id: value.id?,
+            album: value.album,
+            artists: value.artists?,
+            disc_number: value.disc_number?,
+            explicit: value.explicit?,
+            external_ids: value.external_ids,
+            track_number: value.track_number?,
         })
     }
 }
@@ -74,19 +81,24 @@ struct PlaylistPagination {
 ///
 /// # Errors
 ///
-/// See [`get_resp`].
+/// # Errors
+///
+/// This function fails if:
+/// - We could not send the request to `url`.
+/// - The request was not successful.
+/// - We could not deserialize the response as json to `T`.
 pub async fn find_playlist_tracks(
     id: impl AsRef<str>,
-    access_token: impl AsRef<str>,
-) -> anyhow::Result<(Vec<SpotifyTrack>, String)> {
+    access_token: &AccessToken,
+    client: impl Client,
+) -> client::Result<(Vec<SpotifyTrack>, String)> {
     const PLAYLIST_API: &str = "https://api.spotify.com/v1/playlists";
 
     let id = id.as_ref();
-    let access_token = access_token.as_ref();
 
     info!("finding playlist id `{id}`");
 
-    let resp: Playlist = get_resp(&format!("{PLAYLIST_API}/{id}"), access_token).await?;
+    let resp: Playlist = get_resp(&format!("{PLAYLIST_API}/{id}"), access_token, client).await?;
 
     let mut tracks: Vec<SpotifyTrack> = Vec::with_capacity(resp.tracks.total as usize);
 
@@ -102,7 +114,7 @@ pub async fn find_playlist_tracks(
     while let Some(cur_page) = next_page {
         info!("getting next page of tracks");
 
-        let cur_page: PlaylistPagination = get_resp(&cur_page, access_token).await?;
+        let cur_page: PlaylistPagination = get_resp(&cur_page, access_token, client).await?;
         debug!("got {} tracks", cur_page.items.len());
         tracks.extend(cur_page.items.into_iter().filter_map(|p| p.track?.into()));
         next_page = cur_page.next;

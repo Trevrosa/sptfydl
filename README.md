@@ -2,10 +2,12 @@
 
 A simple and *fast* CLI tool that allows you to download Spotify tracks, albums, and playlists. Requires [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
+Also includes the [`sptfydl-lib`](./crates/sptfydl-lib) crate for API access.
+
 ## Features
 - Concurrent searching and downloading
 - Metadata tagging for supported formats
-- Light on spotify api calls (~1 request per 100 playlist tracks, +1 request per 50 total artists, +1 request per 50 tracks (only for album downloads))
+- Light on Spotify api calls (~1 request per 100 playlist tracks, +1 request per 50 total artists, +1 request per 50 tracks (only for album downloads))
 - Customisable, see cli args below
 
 ## Usage
@@ -18,7 +20,7 @@ a tool to download spotify links
 Usage: sptfydl [OPTIONS] <URL> [-- <YTDLP_ARGS>...]
 
 Arguments:
-  <URL>            The spotify url to download
+  <URL>            The Spotify url to download
   [YTDLP_ARGS]...  Additional args for yt-dlp
 
 Options:

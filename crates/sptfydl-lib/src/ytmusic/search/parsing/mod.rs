@@ -1,15 +1,26 @@
+#[cfg(feature = "parsing-internals")]
+pub mod consts;
+#[cfg(not(feature = "parsing-internals"))]
 mod consts;
+
+#[cfg(feature = "parsing-internals")]
+pub mod ext;
+#[cfg(not(feature = "parsing-internals"))]
 mod ext;
+
+#[cfg(feature = "parsing-internals")]
+pub mod helpers;
+#[cfg(not(feature = "parsing-internals"))]
 mod helpers;
 
-use std::{borrow::Cow, fmt::Display, time::Instant};
+use std::{fmt::Display, time::Instant};
 
 use consts::SECTION_LIST;
 use helpers::{parse_search_results, parse_top_result};
 use serde_json::Value;
 use tracing::{debug, trace};
 
-// just the ones I want.
+/// A single search result parsed from ytmusic.
 #[derive(Debug)]
 pub struct SearchResult {
     pub title: String,
@@ -75,30 +86,27 @@ pub fn parse_results(resp: &Value) -> Option<Vec<SearchResult>> {
 }
 
 impl SearchResult {
+    /// Get the link for this result.
     #[must_use]
     pub fn link(&self) -> Option<String> {
         self.video_id
             .as_ref()
             .map(|id| format!("https://youtube.com/watch?v={id}"))
     }
-
-    /// Returns the result of [`Self::link`] or "NO LINK FOUND"
-    #[must_use]
-    pub fn link_or_default(&self) -> Cow<'_, str> {
-        if let Some(link) = self.link() {
-            Cow::Owned(link)
-        } else {
-            Cow::Borrowed("NO LINK FOUND")
-        }
-    }
 }
 
 impl Display for SearchResult {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{:?}: {}", self.title, self.link_or_default())
+        write!(
+            f,
+            "{:?}: {}",
+            self.title,
+            self.link().as_deref().unwrap_or("NO URL FOUND")
+        )
     }
 }
 
+/// The possible search result types.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SearchResultType {
     Album,
@@ -114,7 +122,8 @@ pub enum SearchResultType {
 
 impl SearchResultType {
     /// Try to convert `str` to a [`SearchResultType`], accepting names and browseId prefixes. Case-insensitive.
-    fn try_from_str(str: &str) -> Option<Self> {
+    #[must_use]
+    pub fn try_from_str(str: &str) -> Option<Self> {
         use SearchResultType::{
             Album, Artist, Episode, Playlist, Podcast, Profile, Song, Station, Video,
         };
@@ -133,7 +142,9 @@ impl SearchResultType {
         }
     }
 
-    fn try_from_browse_id(id: Option<&str>) -> Option<Self> {
+    /// Try to convert from a browse id case-sensitively.
+    #[must_use]
+    pub fn try_from_browse_id(id: Option<&str>) -> Option<Self> {
         use SearchResultType::{Artist, Episode, Playlist, Podcast};
         let id = id?;
         if id.starts_with("VM") || id.starts_with("RD") || id.starts_with("VL") {
