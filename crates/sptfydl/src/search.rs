@@ -311,11 +311,7 @@ async fn search_one(options: SearchOptions) -> SearchResult {
         .unwrap();
     let query = preferred_query(&track, isrc);
 
-    if let Some(mut results) =
-        search_retrying(&query, &yt_auth, retries, &*CLIENT, RETRY_DELAY).await
-    {
-        results[0].title.push_str("Best Result");
-
+    if let Some(results) = search_retrying(&query, &yt_auth, retries, &*CLIENT, RETRY_DELAY).await {
         debug!("got {} results", results.len());
 
         let choice = if no_interaction || results.len() == 1 {
