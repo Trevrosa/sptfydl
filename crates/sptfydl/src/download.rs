@@ -15,8 +15,9 @@ use tokio::{
 use tracing::{Instrument, Span, debug, info, info_span, instrument, warn};
 use tracing_indicatif::span_ext::IndicatifSpanExt;
 
-use crate::{CLIENT, existing::get_max_track_digits};
+use crate::CLIENT;
 
+/// we dont need random lookups so use vec
 #[derive(Debug, Default)]
 pub struct DownloadResult {
     pub failures: Vec<(usize, Track)>,
@@ -83,6 +84,8 @@ pub struct DownloadOptions {
     pub show_ytdlp: bool,
     pub should_tag: bool,
     pub mp3: bool,
+    /// for if `tracks` has excluded tracks that changes track number padding
+    pub max_track_digits: usize,
 }
 
 pub async fn download_many(options: DownloadOptions) -> DownloadResult {
@@ -94,6 +97,7 @@ pub async fn download_many(options: DownloadOptions) -> DownloadResult {
         show_ytdlp,
         should_tag,
         mp3,
+        max_track_digits: track_padding,
     } = options;
 
     let tracks_len = tracks.len();
@@ -103,8 +107,6 @@ pub async fn download_many(options: DownloadOptions) -> DownloadResult {
     let (retry_tx, retry_rx) = async_channel::bounded(tracks_len);
     // err with failed tracks, ok with tag warns
     let (results_tx, mut results_rx) = mpsc::channel(tracks_len);
-
-    let track_padding = get_max_track_digits(&tracks);
 
     tokio::spawn(async move {
         for track in tracks {
@@ -235,11 +237,7 @@ pub async fn download_many(options: DownloadOptions) -> DownloadResult {
     }
 }
 
-pub async fn download_one(
-    options: DownloadOptions,
-    number: bool,
-    padding: usize,
-) -> DownloadResult {
+pub async fn download_one(options: DownloadOptions) -> DownloadResult {
     let DownloadOptions {
         tracks,
         ref ytdlp_args,
@@ -248,9 +246,10 @@ pub async fn download_one(
         show_ytdlp,
         should_tag,
         mp3,
+        max_track_digits: padding,
     } = options;
 
-    let (_, track) = tracks.into_iter().next().unwrap();
+    let (num, track) = tracks.into_iter().next().unwrap();
     let failure = track.clone();
 
     let Track { url, metadata } = track;
@@ -259,12 +258,10 @@ pub async fn download_one(
         return DownloadResult::one_failure(failure);
     };
 
-    let track_number = number.then_some(1);
-
     info!("downloading {url}");
     for attempt in 0..=retry_limit {
         let (output_file, new_url) =
-            ytdlp(url, track_number, attempt, padding, show_ytdlp, ytdlp_args).await;
+            ytdlp(url, Some(num), attempt, padding, show_ytdlp, ytdlp_args).await;
 
         url = new_url;
 

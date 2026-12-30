@@ -38,6 +38,7 @@ pub struct Extraction {
     pub inner: sptfydl_lib::Extraction,
     /// must be in range of `urls`
     pub warnings: Vec<usize>,
+    /// we dont need random lookups so use vec
     pub failures: Vec<(usize, SpotifyTrack)>,
 }
 

@@ -5,12 +5,10 @@ use std::{
 };
 
 use anyhow::anyhow;
-use infer::{audio, video};
+use lofty::{file::TaggedFileExt, probe::Probe, tag::Accessor};
 use sptfydl_lib::Track;
-use tokio::{fs, io::AsyncWriteExt};
-use tracing::{debug, info};
-
-use crate::Format;
+use tokio::{fs, io::AsyncWriteExt, task::spawn_blocking};
+use tracing::{debug, info, warn};
 
 pub async fn generate_report(existing: &HashMap<usize, PathBuf>, name: &str) -> anyhow::Result<()> {
     let mut file = fs::File::create(&format!("skipped-{name}.txt")).await?;
@@ -64,8 +62,21 @@ pub async fn fix_padding(
     Ok(())
 }
 
+/// check if file has metadata since we only tag after successful download
+async fn validate(path: PathBuf) -> bool {
+    let file = spawn_blocking(|| -> anyhow::Result<_> {
+        Ok(Probe::open(path)?.guess_file_type()?.read()?)
+    })
+    .await;
+
+    let Ok(Ok(file)) = file else {
+        return false;
+    };
+
+    file.primary_tag().is_some_and(|t| t.title().is_some())
+}
+
 pub async fn detect_existing(
-    format: Format,
     dont_detect: bool,
     path: &Path,
 ) -> anyhow::Result<HashMap<usize, PathBuf>> {
@@ -77,12 +88,6 @@ pub async fn detect_existing(
         return Err(anyhow!("path didnt exist"));
     }
 
-    let validate: fn(&[u8]) -> bool = match format {
-        Format::Flac => audio::is_flac,
-        Format::Mp3 => audio::is_mp3,
-        Format::Original => |bytes| audio::is_m4a(bytes) || video::is_webm(bytes),
-    };
-
     let mut existing = HashMap::new();
 
     let mut dir = fs::read_dir(&path).await?;
@@ -92,11 +97,10 @@ pub async fn detect_existing(
             continue;
         }
 
-        let bytes = fs::read(file.path()).await?;
-        if !validate(&bytes) {
-            debug!(
+        if !validate(file.path()).await {
+            warn!(
                 "file {:?} was invalid, deleting & not skipping",
-                file.path()
+                file.file_name()
             );
             fs::remove_file(file.path()).await?;
             continue;

@@ -183,7 +183,7 @@ async fn main() -> anyhow::Result<()> {
 
     let existing = if let Some(ref path) = path {
         let path = path.replace('/', "");
-        let existing = detect_existing(args.format, args.no_skip, path.as_ref()).await;
+        let existing = detect_existing(args.no_skip, path.as_ref()).await;
         ytdlp_args.extend(["-P".to_string(), path]);
         existing.unwrap_or_default()
     } else {
@@ -201,6 +201,7 @@ async fn main() -> anyhow::Result<()> {
     let options = DownloadOptions {
         tracks,
         ytdlp_args,
+        max_track_digits,
         downloaders: args.downloaders,
         retry_limit: args.download_retries,
         show_ytdlp: args.show_ytdlp,
@@ -211,9 +212,7 @@ async fn main() -> anyhow::Result<()> {
         warn!("no tracks to download");
         download::DownloadResult::default()
     } else if options.tracks.len() == 1 {
-        // for if we exclude all the other tracks of a playlist
-        // and also pad correctly
-        download_one(options, extraction.tracks().len() > 1, max_track_digits).await
+        download_one(options).await
     } else {
         download_many(options).await
     };
@@ -280,7 +279,7 @@ struct SpotifyOauth {
 }
 
 #[inline]
-pub async fn get_auth(no_interaction: bool) -> anyhow::Result<(AccessToken, Browser)> {
+async fn get_auth(no_interaction: bool) -> anyhow::Result<(AccessToken, Browser)> {
     let oauth = get_spotify_oauth().await?;
 
     let token = load::<AccessToken>(SPOTIFY_TOKEN_CONFIG_NAME).await;
