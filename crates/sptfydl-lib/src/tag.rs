@@ -5,12 +5,13 @@ use std::{fmt::Debug, io, path::Path, time::Instant};
 use lofty::{
     config::WriteOptions,
     error::{FileEncodingError, FileParseError},
-    file::{AudioFile, TaggedFileExt},
+    file::{AudioFile, TaggedFile, TaggedFileExt},
     picture::{MimeType, Picture, PictureType},
     probe::Probe,
     tag::{Accessor, ItemKey, Tag, items::Timestamp},
 };
 use thiserror::Error;
+use tokio::task::{JoinError, spawn_blocking};
 use tracing::{debug, instrument};
 
 use crate::{
@@ -39,6 +40,8 @@ pub enum Error {
     FileEncoding(#[from] FileEncodingError),
     #[error("io error: {0}")]
     Io(#[from] io::Error),
+    #[error("failed to join task")]
+    Task(#[from] JoinError),
 }
 
 // TODO: maybe this should be changed to specific tag impls because different tags have different ways of representing multi-value tags
@@ -54,7 +57,12 @@ pub async fn tag_file(
     source_url: Option<&str>,
     client: impl Client,
 ) -> Result<Option<Vec<Warning>>, Error> {
-    let mut file = Probe::open(path)?.guess_file_type()?.read()?;
+    let path = path.to_owned();
+    let path_ = path.clone();
+    let mut file: TaggedFile = spawn_blocking(move || -> Result<_, Error> {
+        Ok(Probe::open(path_)?.guess_file_type()?.read()?)
+    })
+    .await??;
 
     debug!("tagging file");
 
@@ -161,8 +169,7 @@ pub async fn tag_file(
     file.insert_tag(tag);
 
     let start = Instant::now();
-    // TODO: measure time with spawn_blocking and none
-    file.save_to_path(path, WriteOptions::default())?;
+    spawn_blocking(move || file.save_to_path(path, WriteOptions::default())).await??;
     debug!("save took {:?}", start.elapsed());
 
     if warns.is_empty() {
