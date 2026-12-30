@@ -341,9 +341,9 @@ async fn search_one(options: SearchOptions) -> SearchResult {
         let url = results[choice].link();
         let metadata = track.into_metadata_with(artists);
 
-        ([(0, Track::new(url, metadata))].into(), warnings, vec![])
+        ([(1, Track::new(url, metadata))].into(), warnings, vec![])
     } else {
-        (HashMap::new(), vec![], vec![(0, track)])
+        (HashMap::new(), vec![], vec![(1, track)])
     }
 }
 

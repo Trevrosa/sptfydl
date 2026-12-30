@@ -249,6 +249,8 @@ pub async fn download_one(options: DownloadOptions) -> DownloadResult {
         max_track_digits: padding,
     } = options;
 
+    let tracks_len = tracks.len();
+
     let (num, track) = tracks.into_iter().next().unwrap();
     let failure = track.clone();
 
@@ -258,10 +260,12 @@ pub async fn download_one(options: DownloadOptions) -> DownloadResult {
         return DownloadResult::one_failure(failure);
     };
 
+    let num = (tracks_len > 1).then_some(num);
+
     info!("downloading {url}");
     for attempt in 0..=retry_limit {
         let (output_file, new_url) =
-            ytdlp(url, Some(num), attempt, padding, show_ytdlp, ytdlp_args).await;
+            ytdlp(url, num, attempt, padding, show_ytdlp, ytdlp_args).await;
 
         url = new_url;
 
