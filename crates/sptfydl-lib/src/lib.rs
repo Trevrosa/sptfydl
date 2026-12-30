@@ -8,7 +8,13 @@
 //! The internals of parsing Youtube Music API responses are hidden, but can be accessed by enabling the
 //! `parsing-internals` feature flag.
 //!
-//! The library uses `tracing` by default for logging.
+//! The library requires [`tokio`] and a [`reqwest`]-like HTTP client (e.g, [`reqwest_middleware`]).
+//!
+//! The library uses [`tracing`] by default for logging.
+//!
+//! [`tracing`]: https://docs.rs/tracing/
+//! [`tokio`]: https://docs.rs/tokio/
+//! [`reqwest`]: https://docs.rs/reqwest/
 //!
 //! # Examples
 //!
@@ -159,8 +165,11 @@
 //! # Crate features
 //!
 //! - **parsing-internals** - gives access to [`ytmusic::search::parsing`] internals.
-//! - **tagging** - adds a dependency on [`lofty`](https://github.com/Serial-ATA/lofty-rs) to provide the [`tag::tag_file`] function.
-//! - **reqwest-middleware** - adds a dependency on [`reqwest-middleware`](https://github.com/TrueLayer/reqwest-middleware) to allow the use of `ClientWithMiddleware`.
+//! - **tagging** - adds a dependency on [`lofty`] to provide the [`tag::tag_file`] function.
+//! - **reqwest-middleware** - adds a dependency on [`reqwest_middleware`] to allow the use of `ClientWithMiddleware`.
+//!
+//! [`lofty`]: (https://github.com/Serial-ATA/lofty-rs)
+//! [`reqwest_middleware`]: https://docs.rs/reqwest_middleware/
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
