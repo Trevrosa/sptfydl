@@ -24,7 +24,7 @@ reqwest-middleware = ["dep:reqwest-middleware"]
 [dependencies]
 serde = { version = "1.0.230", features = ["derive"] }
 tokio = { version = "1.55.1", features = ["fs"] }
-reqwest = { version = "0.13.5", features = ["form", "query", "json", "gzip"] }
+reqwest = { version = "0.13.6", features = ["form", "query", "json", "gzip"] }
 lofty = { version = "0.26.0", optional = true }
 
 tracing = "0.1.45"
