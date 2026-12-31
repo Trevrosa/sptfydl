@@ -1,12 +1,16 @@
 use itertools::Itertools;
+use reqwest::IntoUrl;
 use serde::Deserialize;
 use tracing::debug;
 
 use crate::{
     client::{self, Client},
     spotify::{
-        AccessToken, SimplifiedArtist, SpotifyArtist, SpotifyTrack,
-        search::{BulkPromotionError, SimplifiedAlbum, get_resp},
+        AccessToken, SimplifiedArtist, SpotifyArtist, SpotifyTrack, find_playlist_tracks,
+        find_track,
+        search::{
+            BulkPromotionError, Error, SimplifiedAlbum, SpotifyObject, album::find_album, get_resp,
+        },
     },
 };
 
@@ -177,4 +181,82 @@ pub async fn bulk_promote_tracks(
     }
 
     Ok(())
+}
+
+/// Find an album's tracks by its `id` using `access_token` for authorization.
+///
+/// Spotify doesn't provide track external IDs, so we [`bulk_promote_tracks`].
+/// The API also doesn't include album metadata for each track, so we append it manually.
+///
+/// # Errors
+///
+/// This function fails if:
+/// - We could not send the request to `url`.
+/// - The request was not successful.
+/// - We could not deserialize the response as json to `T`.
+///
+/// # Panics
+///
+/// Will panic if the `external_id` of any track could not be found.
+pub async fn find_album_tracks(
+    id: impl AsRef<str>,
+    access_token: &AccessToken,
+    client: impl Client,
+) -> Result<(Vec<SpotifyTrack>, String), BulkPromotionError> {
+    let resp = find_album(id, access_token, client).await?;
+    let album_data = SimplifiedAlbum::from(&resp);
+
+    let mut tracks = resp.tracks.items;
+    bulk_promote_tracks(&mut tracks, album_data, 50, access_token, client).await?;
+
+    let artists = resp
+        .artists
+        .iter()
+        .filter_map(|a| a.name.as_deref())
+        .join(", ");
+
+    Ok((tracks, format!("{} - {artists}", resp.name)))
+}
+
+/// Parse the spotify id from `url` and get a list of [`SpotifyTrack`]s and the name (of the playlist or album, if `url` is one.)
+///
+/// Detects, from the url, what kind of Spotify object to search for. If you have a specific Spotify playlist/album/track ID,
+/// prefer to use functions from [`playlist`], [`album`], [`track`].
+///
+/// # Errors
+///
+/// This function fails if:
+/// - `url` was not a spotify url.
+/// - We failed to find an id from `url`.
+/// - We failed to run [`find_track`], [`find_playlist_tracks`], or [`find_album_tracks`].
+pub async fn get_from_url(
+    url: impl IntoUrl,
+    access_token: &AccessToken,
+    client: impl Client,
+) -> Result<SpotifyObject, Error> {
+    let url = url.into_url().map_err(client::Error::Reqwest)?;
+
+    // check if url is spotify track url
+    if url.domain().is_none_or(|d| !d.ends_with("spotify.com")) {
+        return Err(Error::NonSpotify);
+    }
+
+    let Some(id) = url.path().split('/').nth(2) else {
+        return Err(Error::Parse);
+    };
+
+    if url.path().starts_with("/track") {
+        Ok(SpotifyObject::new(
+            vec![find_track(id, access_token, client).await?],
+            None,
+        ))
+    } else if url.path().starts_with("/playlist") {
+        let (tracks, name) = find_playlist_tracks(id, access_token, client).await?;
+        Ok(SpotifyObject::new(tracks, Some(name)))
+    } else if url.path().starts_with("/album") {
+        let (tracks, name) = find_album_tracks(id, access_token, client).await?;
+        Ok(SpotifyObject::new(tracks, Some(name)))
+    } else {
+        Err(Error::BadType)
+    }
 }

@@ -17,7 +17,7 @@ use super::{Image, SimplifiedArtist, SpotifyTrack, get_resp};
 pub struct SpotifyAlbum {
     pub name: String,
     pub artists: Vec<SimplifiedArtist>,
-    tracks: AlbumTracks,
+    pub(crate) tracks: AlbumTracks,
     pub total_tracks: u32,
     pub release_date: String,
     pub images: Vec<Image>,
@@ -43,8 +43,8 @@ impl From<&SpotifyAlbum> for SimplifiedAlbum {
 }
 
 #[derive(Deserialize, Debug)]
-struct AlbumTracks {
-    items: Vec<SpotifyTrack>,
+pub(crate) struct AlbumTracks {
+    pub(crate) items: Vec<SpotifyTrack>,
 }
 
 /// Get an album.
