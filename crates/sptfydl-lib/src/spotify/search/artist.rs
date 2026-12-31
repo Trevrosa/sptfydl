@@ -16,7 +16,7 @@ use super::{SimplifiedArtist, get_resp};
 pub struct SpotifyArtist {
     pub name: String,
     pub genres: Vec<String>,
-    id: String,
+    pub id: String,
 }
 
 impl PartialEq<SimplifiedArtist> for SpotifyArtist {
