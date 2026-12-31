@@ -30,6 +30,7 @@ impl Debug for SpotifyArtist {
         f.write_str(&self.name)
     }
 }
+
 /// Turn a list of artist IDs into [`SpotifyArtist`]s. Max `chunk_size` is 50.
 ///
 /// Order is preserved.

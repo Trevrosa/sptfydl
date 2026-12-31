@@ -7,6 +7,14 @@ pub mod playlist;
 /// Searching for tracks.
 pub mod track;
 
+/// This module provides the `bulk...` functions that return [`Send`] futures.
+///
+/// [`itertools::Itertools::chunks`] is used for the `bulk_..` functions to
+/// remove the need for an extra allocation, but this is makes the resulting future non-[`Send`].
+/// Therefore, the provided functions here are less efficient than those functions, and those should be
+/// preferred if a [`Send`] future is not needed.
+pub mod owned;
+
 pub use album::find_album_tracks;
 pub use playlist::find_playlist_tracks;
 pub use track::find_track;
