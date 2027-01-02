@@ -52,6 +52,11 @@ impl SpotifyPlaylist {
         Ok(get_tracks(tracks, access_token, client).await?)
     }
 
+    /// Get the cover url of this playlist. Can only be run once; subsequent runs will return [`None`].
+    pub fn cover_url_owned(&mut self) -> Option<String> {
+        Some(self.images.try_remove(0)?.url)
+    }
+
     /// Get the cover url of this playlist.
     pub fn cover_url(&self) -> Option<&str> {
         Some(self.images.get(0)?.url.as_str())
@@ -111,7 +116,7 @@ impl From<PlaylistTrack> for Option<SpotifyTrack> {
 
 #[derive(Deserialize, Debug)]
 pub struct PlaylistOwner {
-    display_name: Option<String>,
+    pub display_name: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]
