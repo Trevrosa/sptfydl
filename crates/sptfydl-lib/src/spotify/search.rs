@@ -113,10 +113,11 @@ pub async fn get_from_url(
 /// Select fields from [`SpotifyAlbum`](super::SpotifyAlbum).
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct SimplifiedAlbum {
-    pub total_tracks: u32,
-    pub release_date: String,
-    pub images: Vec<Image>,
     pub name: String,
+    #[serde(default)]
+    pub total_tracks: u32,
+    pub release_date: Option<String>,
+    pub images: Vec<Image>,
 }
 
 impl SimplifiedAlbum {
@@ -140,7 +141,7 @@ impl SimplifiedAlbum {
         (
             Some(name),
             Some(images.swap_remove(0).url),
-            Some(release_date),
+            release_date,
             Some(total_tracks),
         )
     }
@@ -200,11 +201,14 @@ async fn get_resp<T: for<'a> Deserialize<'a>>(
         .send()
         .await?;
 
-    // let string = resp.text().await?;
-    // std::fs::write("a", &string);
-    // let jd = &mut serde_json::Deserializer::from_str(&string);
+    #[cfg(feature = "debug")]
+    {
+        let string = resp.text().await?;
+        let _ = tokio::fs::write("debug_resp", &string).await;
+        let jd = &mut serde_json::Deserializer::from_str(&string);
+        return Ok(serde_path_to_error::deserialize(jd).unwrap());
+    }
 
-    // Ok(serde_path_to_error::deserialize(jd)?)
-
+    #[cfg(not(feature = "debug"))]
     resp.json::<T>().await.map_err(client::Error::Reqwest)
 }

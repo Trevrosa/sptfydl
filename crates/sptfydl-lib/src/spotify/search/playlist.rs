@@ -1,3 +1,4 @@
+use const_format::formatcp;
 use serde::Deserialize;
 use thiserror::Error;
 use tracing::{debug, info};
@@ -17,7 +18,7 @@ pub struct SpotifyPlaylist {
     pub name: String,
     pub owner: PlaylistOwner,
     images: Vec<Image>,
-    tracks: PlaylistTracks,
+    items: PlaylistItems,
 }
 
 #[derive(Debug, Error)]
@@ -45,7 +46,7 @@ impl SpotifyPlaylist {
         access_token: &AccessToken,
         client: impl Client,
     ) -> Result<Vec<SpotifyTrack>, GetTracksError> {
-        let tracks = std::mem::take(&mut self.tracks);
+        let tracks = std::mem::take(&mut self.items);
         if tracks.items.is_empty() && tracks.next.is_none() {
             return Err(GetTracksError::Empty);
         }
@@ -53,18 +54,20 @@ impl SpotifyPlaylist {
     }
 
     /// Get the cover url of this playlist. Can only be run once; subsequent runs will return [`None`].
+    #[must_use]
     pub fn cover_url_owned(&mut self) -> Option<String> {
         Some(self.images.try_remove(0)?.url)
     }
 
     /// Get the cover url of this playlist.
+    #[must_use]
     pub fn cover_url(&self) -> Option<&str> {
-        Some(self.images.get(0)?.url.as_str())
+        Some(self.images.first()?.url.as_str())
     }
 }
 
 #[derive(Deserialize, Debug, Default)]
-struct PlaylistTracks {
+struct PlaylistItems {
     total: u32,
     next: Option<String>,
     items: Vec<PlaylistItem>,
@@ -72,7 +75,7 @@ struct PlaylistTracks {
 
 #[derive(Deserialize, Debug)]
 struct PlaylistItem {
-    track: Option<PlaylistTrack>,
+    item: Option<PlaylistTrack>,
 }
 
 /// A track found within a playlist.
@@ -80,7 +83,7 @@ struct PlaylistItem {
 /// Note that playlists may contain custom tracks that have less metadata, hence most fields are [`Option`]s.
 #[derive(Deserialize, Debug)]
 struct PlaylistTrack {
-    pub name: String,
+    pub name: Option<String>,
     #[serde(default)]
     pub id: Option<String>,
     /// used to find its image
@@ -102,7 +105,7 @@ struct PlaylistTrack {
 impl From<PlaylistTrack> for Option<SpotifyTrack> {
     fn from(value: PlaylistTrack) -> Self {
         Some(SpotifyTrack {
-            name: value.name,
+            name: value.name?,
             id: value.id?,
             album: value.album,
             artists: value.artists?,
@@ -125,6 +128,15 @@ struct PlaylistPagination {
     items: Vec<PlaylistItem>,
 }
 
+const ARTISTS_FIELDS: &str = "artists(name, id)";
+const ALBUM_FIELDS: &str = "album(total_tracks,release_date,images(url),name)";
+const ITEMS_FIELDS: &str = formatcp!(
+    "items(item(name,id,{ALBUM_FIELDS},{ARTISTS_FIELDS},disc_number,explicit,external_ids,track_number))"
+);
+const PAGINATION_FIELDS: &str = formatcp!("total,next,{ITEMS_FIELDS}");
+const PLAYLIST_FIELDS: &str =
+    formatcp!("name,owner.display_name,items({PAGINATION_FIELDS}),images(url)");
+
 pub async fn find_playlist(
     id: impl AsRef<str>,
     access_token: &AccessToken,
@@ -136,7 +148,12 @@ pub async fn find_playlist(
 
     info!("finding playlist id `{id}`");
 
-    get_resp(&format!("{PLAYLIST_API}/{id}"), access_token, client).await
+    get_resp(
+        &format!("{PLAYLIST_API}/{id}?fields={PLAYLIST_FIELDS}"),
+        access_token,
+        client,
+    )
+    .await
 }
 
 /// Find a playlist's tracks by its `id` using `access_token` for authorization.
@@ -154,28 +171,29 @@ pub async fn find_playlist_tracks(
     client: impl Client,
 ) -> client::Result<(Vec<SpotifyTrack>, String)> {
     let playlist = find_playlist(id, access_token, client).await?;
-    let tracks = get_tracks(playlist.tracks, access_token, client).await?;
+    let tracks = get_tracks(playlist.items, access_token, client).await?;
     let owner = playlist.owner.display_name.as_deref().unwrap_or("NO OWNER");
     Ok((tracks, format!("{} - {}", playlist.name, owner)))
 }
 
 async fn get_tracks(
-    tracks: PlaylistTracks,
+    tracks: PlaylistItems,
     access_token: &AccessToken,
     client: impl Client,
 ) -> client::Result<Vec<SpotifyTrack>> {
     let mut results: Vec<SpotifyTrack> = Vec::with_capacity(tracks.total as usize);
 
-    results.extend(tracks.items.into_iter().filter_map(|a| a.track?.into()));
+    results.extend(tracks.items.into_iter().filter_map(|a| a.item?.into()));
 
     // if `next_page` is set, we need to go to next pagination
     let mut next_page = tracks.next;
     while let Some(cur_page) = next_page {
         info!("getting next page of tracks");
 
-        let cur_page: PlaylistPagination = get_resp(&cur_page, access_token, client).await?;
+        let url = format!("{cur_page}?fields={PAGINATION_FIELDS}");
+        let cur_page: PlaylistPagination = get_resp(&url, access_token, client).await?;
         debug!("got {} tracks", cur_page.items.len());
-        results.extend(cur_page.items.into_iter().filter_map(|p| p.track?.into()));
+        results.extend(cur_page.items.into_iter().filter_map(|p| p.item?.into()));
         next_page = cur_page.next;
     }
 

@@ -35,7 +35,7 @@ impl From<&SpotifyAlbum> for SimplifiedAlbum {
     fn from(value: &SpotifyAlbum) -> Self {
         Self {
             total_tracks: value.total_tracks,
-            release_date: value.release_date.clone(),
+            release_date: Some(value.release_date.clone()),
             images: value.images.clone(),
             name: value.name.clone(),
         }
