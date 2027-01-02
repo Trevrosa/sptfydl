@@ -4,7 +4,10 @@ use tracing::{debug, info};
 
 use crate::{
     client::{self, Client},
-    spotify::{AccessToken, search::SimplifiedAlbum},
+    spotify::{
+        AccessToken,
+        search::{Image, SimplifiedAlbum},
+    },
 };
 
 use super::{ExternalIds, SimplifiedArtist, SpotifyTrack, get_resp};
@@ -13,6 +16,7 @@ use super::{ExternalIds, SimplifiedArtist, SpotifyTrack, get_resp};
 pub struct SpotifyPlaylist {
     pub name: String,
     pub owner: PlaylistOwner,
+    images: Vec<Image>,
     tracks: PlaylistTracks,
 }
 
@@ -46,6 +50,11 @@ impl SpotifyPlaylist {
             return Err(GetTracksError::Empty);
         }
         Ok(get_tracks(tracks, access_token, client).await?)
+    }
+
+    /// Get the cover url of this playlist.
+    pub fn cover_url(&self) -> Option<&str> {
+        Some(self.images.get(0)?.url.as_str())
     }
 }
 
